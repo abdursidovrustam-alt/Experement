@@ -1,0 +1,440 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Video Automation Console</title>
+    <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+    <div class="container">
+        <h1>🎬 Видео Автоматизация</h1>
+        
+        <div class="input-section">
+            <input type="text" id="youtubeUrl" placeholder="Введите ссылку на YouTube">
+            <button onclick="previewVideo()">Загрузить</button>
+        </div>
+
+        <!-- ПРЕВЬЮ ВИДЕО -->
+        <div id="previewSection" class="hidden">
+            <div class="preview-container">
+                <!-- Левая часть - видео и информация -->
+                <div class="video-preview">
+                    <h3>📺 Предпросмотр видео</h3>
+                    <div id="videoPlayer"></div>
+                    
+                    <!-- Информация о видео -->
+                    <div id="videoInfo" class="video-info hidden">
+                        <h4 id="videoTitle"></h4>
+                        <div class="channel-info">
+                            <span class="channel-name" id="channelTitle"></span>
+                            <span class="publish-date" id="publishedAt"></span>
+                        </div>
+                        <div class="video-description" id="videoDescription"></div>
+                    </div>
+                    
+                    <button id="confirmBtn" class="confirm-btn" onclick="processVideo()">✅ Да - Сохранить аудио и видео</button>
+                </div>
+
+                <!-- Правая часть - описание видео -->
+                <div class="video-details">
+                    <h3>📊 Информация о видео</h3>
+                    <div id="videoDetails" class="details-content">
+                        <p>Информация загружается с YouTube API...</p>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- ТРАНСКРИПЦИЯ -->
+        <div id="transcriptionSection" class="hidden">
+            <h2>📝 Анализ контента</h2>
+            <div class="transcription-layout">
+                <!-- Левая колонка - транскрипция по таймлайну -->
+                <div class="transcription-column">
+                    <h3>⏰ Транскрипция (таймлайн)</h3>
+                    <div id="timelineTranscription" class="transcription-content">
+                        <!-- Сюда загрузится реальная транскрипция -->
+                    </div>
+                </div>
+
+                <!-- Центральная колонка - текст из видео -->
+                <div class="transcription-column">
+                    <h3>📄 Текст из видео</h3>
+                    <div id="videoText" class="transcription-content">
+                        <!-- Сюда загрузится полный текст -->
+                    </div>
+                </div>
+
+                <!-- Правая колонка - субтитры -->
+                <div class="transcription-column">
+                    <h3>🎯 Субтитры</h3>
+                    <div id="subtitles" class="transcription-content">
+                        <!-- Сюда загрузятся субтитры -->
+                    </div>
+                </div>
+            </div>
+
+            <!-- Нижняя панель управления -->
+            <div class="control-panel">
+                <button onclick="sendToN8N()">📡 Отправить в n8n</button>
+                <button onclick="generateAI()">🤖 AI Анализ</button>
+                <button onclick="exportContent()">💾 Экспорт</button>
+            </div>
+        </div>
+    </div>
+
+    <script src="https://www.youtube.com/iframe_api"></script>
+    <script>
+       let youtubePlayer;
+let currentVideoData = null;
+
+function extractYouTubeId(url) {
+    let videoId = '';
+    
+    if (url.includes('youtube.com/shorts/')) {
+        videoId = url.split('/shorts/')[1]?.split('?')[0];
+    }
+    else if (url.includes('youtube.com/watch?v=')) {
+        videoId = url.split('v=')[1]?.split('&')[0];
+    }
+    else if (url.includes('youtu.be/')) {
+        videoId = url.split('youtu.be/')[1]?.split('?')[0];
+    }
+    
+    return videoId && videoId.length === 11 ? videoId : null;
+}
+
+async function previewVideo() {
+    const url = document.getElementById('youtubeUrl').value;
+    if (!url) {
+        alert('Введите ссылку YouTube');
+        return;
+    }
+
+    const videoId = extractYouTubeId(url);
+    if (!videoId) {
+        alert('Неверная ссылка YouTube');
+        return;
+    }
+
+    const previewSection = document.getElementById('previewSection');
+    const videoPlayer = document.getElementById('videoPlayer');
+    
+    videoPlayer.innerHTML = '<div id="ytPlayer"></div>';
+    previewSection.classList.remove('hidden');
+
+    try {
+        // Показываем реальную информацию о видео с YouTube API
+        await showVideoInfo(videoId);
+    } catch (error) {
+        console.error('Ошибка загрузки информации:', error);
+        showVideoInfo(videoId);
+    }
+
+    youtubePlayer = new YT.Player('ytPlayer', {
+        height: '360',
+        width: '640',
+        videoId: videoId,
+        playerVars: {
+            'playsinline': 1,
+            'controls': 1
+        }
+    });
+}
+
+async function showVideoInfo(videoId) {
+    try {
+        const response = await fetch(`/api/video/info/${videoId}`);
+        const result = await response.json();
+        
+        if (result.success) {
+            const videoInfo = result.data;
+            updateVideoInfoUI(videoInfo);
+            console.log('✅ Реальные данные YouTube загружены:', videoInfo.title);
+        } else {
+            throw new Error(result.error);
+        }
+        
+    } catch (error) {
+        console.error('Ошибка загрузки информации:', error);
+        alert('⚠️ Информация о видео загружена в базовом режиме');
+        const fallbackInfo = {
+            title: `Видео ${videoId}`,
+            channelTitle: "Загрузка...",
+            description: "Информация обрабатывается...",
+            publishedAt: new Date().toISOString()
+        };
+        updateVideoInfoUI(fallbackInfo);
+    }
+}
+
+function updateVideoInfoUI(videoInfo) {
+    document.getElementById('videoTitle').textContent = videoInfo.title;
+    document.getElementById('channelTitle').textContent = videoInfo.channelTitle;
+    document.getElementById('publishedAt').textContent = new Date(videoInfo.publishedAt).toLocaleDateString('ru-RU');
+    document.getElementById('videoDescription').textContent = videoInfo.description;
+    document.getElementById('videoInfo').classList.remove('hidden');
+
+    let detailsHTML = `
+        <div class="detail-item">
+            <strong>📺 Название:</strong> ${videoInfo.title}
+        </div>
+        <div class="detail-item">
+            <strong>👤 Канал:</strong> ${videoInfo.channelTitle}
+        </div>
+        <div class="detail-item">
+            <strong>📅 Опубликовано:</strong> ${new Date(videoInfo.publishedAt).toLocaleDateString('ru-RU')}
+        </div>
+    `;
+    
+    if (videoInfo.viewCount) {
+        detailsHTML += `
+            <div class="detail-item">
+                <strong>👁️ Просмотры:</strong> ${parseInt(videoInfo.viewCount).toLocaleString('ru-RU')}
+            </div>
+        `;
+    }
+    
+    if (videoInfo.likeCount) {
+        detailsHTML += `
+            <div class="detail-item">
+                <strong>👍 Лайки:</strong> ${parseInt(videoInfo.likeCount).toLocaleString('ru-RU')}
+            </div>
+        `;
+    }
+    
+    detailsHTML += `
+        <div class="detail-item">
+            <strong>📝 Описание:</strong> 
+            <div class="description-text">${videoInfo.description || 'Описание не доступно'}</div>
+        </div>
+    `;
+    
+    document.getElementById('videoDetails').innerHTML = detailsHTML;
+}
+
+async function processVideo() {
+    const url = document.getElementById('youtubeUrl').value;
+    const videoId = extractYouTubeId(url);
+    
+    if (!videoId) {
+        alert('Неверная ссылка YouTube');
+        return;
+    }
+
+    const confirmBtn = document.getElementById('confirmBtn');
+    const originalText = confirmBtn.textContent;
+    
+    try {
+        confirmBtn.textContent = '⏳ Обработка...';
+        confirmBtn.disabled = true;
+
+        const response = await fetch('/api/video/process', {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json',
+            },
+            body: JSON.stringify({ videoUrl: url, videoId: videoId })
+        });
+
+        const result = await response.json();
+        
+        if (result.success) {
+            currentVideoData = result.data;
+            alert('✅ ' + (result.data.message || 'Видео обработано!'));
+            showTranscription(result.data);
+        } else {
+            alert('❌ Ошибка: ' + result.error);
+        }
+    } catch (error) {
+        alert('❌ Ошибка соединения: ' + error.message);
+    } finally {
+        confirmBtn.textContent = originalText;
+        confirmBtn.disabled = false;
+    }
+}
+
+function showTranscription(data) {
+    document.getElementById('transcriptionSection').classList.remove('hidden');
+    
+    // Заполняем транскрипцию
+    const timelineHTML = data.transcript.timeline.map(item => 
+        `<div class="timeline-item">
+            <span class="timecode">${item.time}</span>
+            <span class="description">${item.text}</span>
+        </div>`
+    ).join('');
+    document.getElementById('timelineTranscription').innerHTML = timelineHTML;
+
+    // Заполняем текст
+    document.getElementById('videoText').innerHTML = 
+        `<div class="full-text">${data.transcript.fullText}</div>`;
+
+    // Заполняем субтитры
+    const subtitlesHTML = data.transcript.subtitles.map(sub => 
+        `<div class="subtitle-item">
+            <span class="subtitle-time">${sub.start} - ${sub.end}</span>
+            <span class="subtitle-text">${sub.text}</span>
+        </div>`
+    ).join('');
+    document.getElementById('subtitles').innerHTML = subtitlesHTML;
+}
+
+// n8n ФУНКЦИИ
+async function sendToN8N() {
+    if (!currentVideoData) {
+        alert('Сначала обработайте видео');
+        return;
+    }
+
+    try {
+        const response = await fetch('/api/video/n8n/send', {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json',
+            },
+            body: JSON.stringify({ videoData: currentVideoData })
+        });
+
+        const result = await response.json();
+        
+        if (result.success) {
+            alert(`✅ Данные отправлены в n8n!\nWorkflow ID: ${result.workflowId}\n\nПроверьте n8n по адресу:\nhttp://localhost:5678/home/workflows`);
+            console.log('n8n Response:', result.n8nResponse);
+        } else {
+            alert('❌ Ошибка отправки в n8n: ' + result.error);
+        }
+    } catch (error) {
+        alert('❌ Ошибка соединения с n8n: ' + error.message);
+    }
+}
+
+async function generateAI() {
+    if (!currentVideoData) {
+        alert('Сначала обработайте видео');
+        return;
+    }
+
+    try {
+        const response = await fetch('/api/video/ai/analyze', {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json',
+            },
+            body: JSON.stringify({ videoData: currentVideoData })
+        });
+
+        const result = await response.json();
+        
+        if (result.success) {
+            // Показываем AI анализ в отдельном модальном окне
+            showAIAnalysis(result);
+        } else {
+            alert('❌ Ошибка AI анализа: ' + result.error);
+        }
+    } catch (error) {
+        alert('❌ Ошибка AI анализа: ' + error.message);
+    }
+}
+
+function showAIAnalysis(aiResult) {
+    const analysisHTML = `
+        <div class="ai-analysis-modal">
+            <h3>🤖 AI Анализ видео</h3>
+            <div class="ai-section">
+                <h4>📋 Краткое содержание</h4>
+                <p>${aiResult.summary}</p>
+            </div>
+            <div class="ai-section">
+                <h4>🔑 Ключевые слова</h4>
+                <div class="keywords">${aiResult.keywords.map(kw => `<span class="keyword">${kw}</span>`).join('')}</div>
+            </div>
+            <div class="ai-section">
+                <h4>😊 Тональность</h4>
+                <p>${aiResult.sentiment}</p>
+            </div>
+            ${aiResult.message ? `<div class="ai-section"><p><em>${aiResult.message}</em></p></div>` : ''}
+            <button onclick="this.parentElement.remove()" style="margin-top: 20px; padding: 10px 20px; background: #007bff; color: white; border: none; border-radius: 5px; cursor: pointer;">Закрыть</button>
+        </div>
+    `;
+    
+    // Создаем и показываем модальное окно
+    const modal = document.createElement('div');
+    modal.innerHTML = analysisHTML;
+    modal.style.cssText = `
+        position: fixed; top: 50%; left: 50%; transform: translate(-50%, -50%);
+        background: #2d2d2d; padding: 30px; border-radius: 15px; z-index: 1000;
+        border: 2px solid #007bff; max-width: 600px; width: 90%; max-height: 80vh; overflow-y: auto;
+        color: white;
+    `;
+    document.body.appendChild(modal);
+}
+
+async function exportContent() {
+    if (!currentVideoData) {
+        alert('Сначала обработайте видео');
+        return;
+    }
+
+    // Спрашиваем формат экспорта
+    const format = prompt('Выберите формат экспорта:\njson, txt, csv, html', 'json');
+    
+    if (!format || !['json', 'txt', 'csv', 'html'].includes(format)) {
+        alert('Неверный формат экспорта');
+        return;
+    }
+
+    try {
+        const response = await fetch('/api/video/export', {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json',
+            },
+            body: JSON.stringify({ 
+                videoData: currentVideoData,
+                format: format 
+            })
+        });
+
+        if (response.ok) {
+            // Создаем ссылку для скачивания
+            const blob = await response.blob();
+            const url = window.URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = `video_${currentVideoData.videoId}.${format}`;
+            document.body.appendChild(a);
+            a.click();
+            document.body.removeChild(a);
+            window.URL.revokeObjectURL(url);
+            
+            alert(`✅ Файл экспортирован в формате ${format.toUpperCase()}`);
+        } else {
+            const error = await response.json();
+            alert('❌ Ошибка экспорта: ' + error.error);
+        }
+    } catch (error) {
+        alert('❌ Ошибка экспорта: ' + error.message);
+    }
+}
+
+// Тестирование n8n
+async function testN8N() {
+    try {
+        const response = await fetch('/api/video/test-n8n');
+        const result = await response.json();
+        
+        if (result.success) {
+            alert('✅ n8n тест пройден! Данные отправлены в workflow.');
+            console.log('Test Result:', result);
+        } else {
+            alert('❌ n8n тест не пройден: ' + result.error);
+        }
+    } catch (error) {
+        alert('❌ Ошибка теста n8n: ' + error.message);
+    }
+}
+    </script>
+</body>
+</html>

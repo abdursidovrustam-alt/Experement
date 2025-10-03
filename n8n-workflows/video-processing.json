@@ -1,0 +1,39 @@
+{
+  "name": "Video Processing Automation",
+  "nodes": [
+    {
+      "parameters": {},
+      "name": "Start",
+      "type": "n8n-nodes-base.start",
+      "typeVersion": 1,
+      "position": [250, 300]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "path": "/webhook/video-submitted"
+      },
+      "name": "Webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 1,
+      "position": [450, 300]
+    },
+    {
+      "parameters": {
+        "functionCode": "// Обработка данных видео\nconst { videoId, videoUrl } = $input.first().json;\n\n// Логика обработки\nconsole.log('Processing video:', videoId);\n\nreturn {\n  videoId,\n  status: 'processing',\n  timestamp: new Date().toISOString(),\n  steps: ['download', 'transcribe', 'analyze']\n};"
+      },
+      "name": "Process Video Data",
+      "type": "n8n-nodes-base.function",
+      "typeVersion": 1,
+      "position": [650, 300]
+    }
+  ],
+  "connections": {
+    "Start": {
+      "main": [[{ "node": "Webhook", "type": "main", "index": 0 }]]
+    },
+    "Webhook": {
+      "main": [[{ "node": "Process Video Data", "type": "main", "index": 0 }]]
+    }
+  }
+}

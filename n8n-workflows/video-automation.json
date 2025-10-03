@@ -1,0 +1,68 @@
+{
+  "name": "Video Automation Workflow",
+  "nodes": [
+    {
+      "parameters": {},
+      "name": "Start",
+      "type": "n8n-nodes-base.start",
+      "typeVersion": 1,
+      "position": [250, 300]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "path": "/webhook/video-submitted"
+      },
+      "name": "Video Webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 1,
+      "position": [450, 300]
+    },
+    {
+      "parameters": {
+        "functionCode": "const { videoId, videoUrl, action } = $input.first().json;\n\n// Логируем полученные данные\nconsole.log('🎬 Video received:', videoId);\nconsole.log('🔗 URL:', videoUrl);\nconsole.log('⚡ Action:', action);\n\n// Добавляем timestamp и статус\nreturn {\n  videoId,\n  videoUrl,\n  action,\n  status: 'processing',\n  timestamp: new Date().toISOString(),\n  workflow: 'video_automation'\n};"
+      },
+      "name": "Process Video",
+      "type": "n8n-nodes-base.function",
+      "typeVersion": 1,
+      "position": [650, 300]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "http://localhost:3000/api/video/n8n-webhook",
+        "bodyParameters": {
+          "parameters": [
+            {
+              "name": "videoId",
+              "value": "={{ $json.videoId }}"
+            },
+            {
+              "name": "status",
+              "value": "processing"
+            },
+            {
+              "name": "data",
+              "value": "={{ $json }}"
+            }
+          ]
+        }
+      },
+      "name": "Callback to Our API",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4,
+      "position": [850, 300]
+    }
+  ],
+  "connections": {
+    "Start": {
+      "main": [[{ "node": "Video Webhook", "type": "main", "index": 0 }]]
+    },
+    "Video Webhook": {
+      "main": [[{ "node": "Process Video", "type": "main", "index": 0 }]]
+    },
+    "Process Video": {
+      "main": [[{ "node": "Callback to Our API", "type": "main", "index": 0 }]]
+    }
+  }
+}
